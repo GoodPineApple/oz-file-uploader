@@ -117,21 +117,71 @@ JSON 탭에 아래를 붙여넣고 저장합니다. (`YOUR_BUCKET` 2곳을 교�
 
 ## 빌드 & S3 정적 호스팅 배포
 
+### 1) 빌드 후 업로드
+
 ```bash
 npm run build      # dist/ 생성
 npm run preview    # 빌드 결과 로컬 확인
 ```
 
-`dist/` 폴더를 정적 호스팅용 버킷에 업로드하면 됩니다.
+`dist/` 폴더의 내용을 정적 호스팅용 버킷에 올립니다. (AWS CLI 사용 시)
 
 ```bash
 aws s3 sync dist/ s3://YOUR_HOSTING_BUCKET --delete
 ```
 
-- 버킷의 **정적 웹사이트 호스팅**을 활성화하고 인덱스 문서를 `index.html`로
-  지정하세요.
-- 이미지 저장 버킷과 호스팅 버킷은 같아도 되고 달라도 됩니다. 다르게 둘 경우,
-  업로드용 버킷 CORS의 `AllowedOrigins`에 호스팅 도메인을 반드시 추가하세요.
+콘솔을 쓴다면 `dist/` 내부 파일을 버킷에 그대로 업로드하면 됩니다.
+
+### 2) 정적 웹사이트 호스팅 활성화
+
+버킷 → **속성(Properties)** → **정적 웹 사이트 호스팅** → 활성화 →
+인덱스 문서 `index.html`, 오류 문서도 `index.html`로 지정합니다.
+
+### 3) 퍼블릭 액세스 허용 (403 Forbidden 해결)
+
+기본적으로 버킷은 비공개라, 위 단계만으로 URL 접속하면 **403 AccessDenied**가
+납니다. 호스팅 버킷을 공개로 열어야 합니다.
+
+1. 버킷 → **권한(Permissions)** → **퍼블릭 액세스 차단(Block public access)**
+   → **편집** → 4개 항목 모두 해제 후 저장.
+2. 같은 탭의 **버킷 정책(Bucket policy)** → **편집** 에 아래를 붙여넣고 저장.
+   (`YOUR_HOSTING_BUCKET` 교체 — 이 저장소의 [aws/bucket-policy.json](aws/bucket-policy.json)과 동일)
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PublicReadForWebsite",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::YOUR_HOSTING_BUCKET/*"
+    }
+  ]
+}
+```
+
+### 4) 웹사이트 엔드포인트로 접속
+
+반드시 **website 엔드포인트**로 접속하세요. REST 엔드포인트는 공개 정책이 있어도
+403이 날 수 있습니다.
+
+- ✅ website: `http://YOUR_HOSTING_BUCKET.s3-website.ap-northeast-2.amazonaws.com`
+- ❌ REST: `https://YOUR_HOSTING_BUCKET.s3.ap-northeast-2.amazonaws.com/`
+
+### 5) 배포 도메인을 이미지 버킷 CORS에 추가
+
+호스팅 후에는 위 website 도메인을 **이미지 저장 버킷**의 CORS
+`AllowedOrigins`에 추가해야 배포된 사이트에서 업로드/조회가 됩니다.
+
+> ⚠️ **버킷 분리 권장**
+> 위 공개 정책은 호스팅 버킷의 모든 객체를 인터넷에 공개합니다. 따라서
+> **이미지 저장 버킷과 호스팅 버킷을 분리**하는 것을 권장합니다. 같은 버킷을
+> 쓰면 업로드된 이미지가 전부 공개됩니다. 이 앱은 이미지 표시에 서명
+> URL(presigned)을 쓰므로, **저장 버킷은 비공개로 두어도 갤러리가 정상
+> 동작**합니다. 더 안전하게는 호스팅 버킷도 비공개로 두고
+> **CloudFront + OAC**로 서빙하는 방법이 있습니다(설정은 더 복잡).
 
 ## 프로젝트 구조
 
